@@ -168,6 +168,14 @@ All normative axioms, dual-mode placement mechanics, sequential traversal protoc
 
 ---
 
+## Recommended Vibe Infra
+
+Curated list of infrastructure repositories built on top of the vibe-infra specification:
+
+- [seho-dev/my-vibe-infra](https://github.com/seho-dev/my-vibe-infra)
+
+---
+
 ## Repository Structure
 
 ```text

@@ -168,6 +168,14 @@ flowchart TD
 
 ---
 
+## 推荐的 Vibe Infra
+
+以下是基于 vibe-infra 规范构建的推荐基础设施仓库：
+
+- [seho-dev/my-vibe-infra](https://github.com/seho-dev/my-vibe-infra)
+
+---
+
 ## 目录结构
 
 ```text
