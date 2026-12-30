@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/seho-dev/vibe-infra/main/schema.json",
   "title": "VibeInfrastructureManifest",
-  "description": "JSON Schema for Vibe Infrastructure manifest (vibe.json) supporting both upstream infra definitions and consumer project dependency declarations.",
+  "description": "JSON Schema for Vibe Infrastructure manifest (vibe.json) supporting both upstream provider definitions and consumer project dependency declarations.",
   "type": "object",
   "properties": {
     "$schema": {
@@ -12,7 +12,7 @@
     "role": {
       "type": "string",
       "enum": ["consumer", "provider"],
-      "description": "Role of the current repository workspace: 'consumer' for end-user engineering projects consuming AI infra dependencies, 'provider' for infrastructure author repositories distributing Prompts, Skills, and Commands."
+      "description": "Role of the current repository workspace: 'consumer' for end-user engineering projects consuming AI infra dependencies, 'provider' for infrastructure author repositories distributing Skills, Commands, Agents, and Prompts."
     },
     "name": {
       "type": "string",
@@ -37,9 +37,32 @@
         "type": "string"
       }
     },
+    "lifecycle": {
+      "type": "object",
+      "description": "Optional repository-local prompt files guiding AI agents during specific lifecycle events (used when role is 'provider'). Read as cognitive instructions only (never copied to consumer workspaces) and subject to supply chain security audit.",
+      "properties": {
+        "install": {
+          "type": "string",
+          "description": "Relative path to repository-specific installation/onboarding guidance (e.g., 'lifecycle/install.md')."
+        },
+        "initProvider": {
+          "type": "string",
+          "description": "Relative path to provider repository initialization guidance (e.g., 'lifecycle/init-provider.md')."
+        },
+        "sync": {
+          "type": "string",
+          "description": "Relative path to repository-specific upgrade/synchronization guidance (e.g., 'lifecycle/sync.md')."
+        },
+        "remove": {
+          "type": "string",
+          "description": "Relative path to repository-specific uninstall/cleanup guidance (e.g., 'lifecycle/remove.md')."
+        }
+      },
+      "additionalProperties": false
+    },
     "infrastructures": {
       "type": "object",
-      "description": "Declared AI infra repository dependencies for consumer projects or derivative provider infras.",
+      "description": "Declared AI infra repository dependencies for consumer projects or provider workspaces.",
       "additionalProperties": {
         "type": "object",
         "required": ["url", "version"],
@@ -54,14 +77,14 @@
           },
           "includes": {
             "type": "array",
-            "description": "Optional glob patterns to selectively include AI infra configurations from this dependency.",
+            "description": "Optional glob patterns to selectively include specific capabilities or assets from this dependency.",
             "items": {
               "type": "string"
             }
           },
           "excludes": {
             "type": "array",
-            "description": "Optional glob patterns to exclude certain configurations from this dependency.",
+            "description": "Optional glob patterns to exclude specific capabilities or assets from this dependency.",
             "items": {
               "type": "string"
             }

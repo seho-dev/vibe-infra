@@ -2,9 +2,13 @@
   "$schema": "https://raw.githubusercontent.com/seho-dev/vibe-infra/main/schema.json",
   "role": "provider",
   "name": "base",
-  "description": "Base infrastructure repository providing core AI infra configurations and lifecycle protocols.",
+  "description": "Base infrastructure repository providing core AI infra lifecycle protocols, normative axioms, and management commands.",
   "includes": [
     "commands/**/*.md",
     "prompts/**/*.md"
-  ]
+  ],
+  "lifecycle": {
+    "install": "lifecycle/install.md",
+    "initProvider": "lifecycle/init-provider.md"
+  }
 }

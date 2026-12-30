@@ -1,6 +1,6 @@
 # vibe-infra
 
-> **Agent 原生的 AI 基础设施（Prompts, Skills, Commands）版本管理与平铺融合规范**
+> **Agent 原生的 AI 基础设施（Skills, Commands, Agents, Prompts）版本管理、按需选择与生命周期协议**
 >
 > **中文文档** | [English Documentation](README.md)
 
@@ -8,138 +8,90 @@
 
 ## 解决的问题
 
-在团队协作中，分散管理的 Prompts、Skills、Commands 和 Agent 规则面临分发困难、宿主环境割裂与规则冲突等问题：
+在团队协作中，分散管理的 Skills、Commands、Agents 和 Prompts 面临分发困难、全量灌入冗余、宿主环境割裂以及 Provider 维护负担过重等问题：
 
 | 维度 | 传统方式 | vibe-infra 规范方案 |
 | :--- | :--- | :--- |
-| **分发与升级** | 开发者手动复制文件；上游规范更新时存量工程无法同步升级。 | **声明式清单与版本锁定**：在 `vibe.json` 中声明依赖版本（默认声明 `latest` 追踪意图），在 `vibe.lock` 锁定具体 Commit 与 Tag，基于 Git Tag 差分升级。 |
-| **多宿主适配** | 主流 AI 编程工具原生配置路径各不相同。 | **宿主自适应与双模归位**：自动识别环境（有歧义时主动询问）；消费端归位至宿主目录，提供者平铺直改外层资产。 |
-| **多源冲突** | 传统文件覆盖破坏本地规则，或产生多层嵌套目录。 | **平铺布局与语义融合**：同名规则由 Agent 语义合成，无机器注释模板污染。 |
-| **背景认知** | Agent 面对孤立的规则文件，缺乏对全局设计意图的理解。 | **强制 Tagged README 认知注入**：操作前必读 Base 与目标 Tag 的 `README.md` 建立认知（仅作上下文，不落盘）。 |
-| **跨多版本升级** | 跨版本升级仅比对两端 Diff，遗漏中间版本的废弃说明与迁移指导。 | **时序发布日志串联摄取**：遍历区间内所有 Tag，串联 Release Notes 与 Changelog 演进时序。 |
-| **注销清理** | 废弃规范时无法区分上游段落与本地修改，易误删或残留死代码。 | **语义减法**：基于 `vibe.lock` 记录的 Commit 锚点，精准剥离等价段落，保留本地定制。 |
-| **配置安全** | 引入未知规则存在凭证索取或恶意脚本隐患。 | **供应链安全前置审查**：接入与升级时静态扫描敏感凭据访问、越权外连与危险 Shell 指令。 |
+| **分发与升级** | 开发者手动复制文件；上游更新时存量工程无法同步升级。 | **声明式清单与版本锁定**：`vibe.json` 声明追踪意图（默认 `latest`），`vibe.lock` 锁定精确 Tag 与 Commit，基于 Git Tag 差分升级。 |
+| **Base 优先与零样板负担** | 每个 Infra 作者都要重复编写超长安装提示词，手动判断 Base 是否安装、写审计与锁文件步骤。 | **通用提示词集中 + README 驱动推荐**：通用安装/初始化/升级协议集中在 `vibe-infra`（`lifecycle/`），安装任意 Infra 自动先装 Base；Provider 只需维护好 `README.md` 与 frontmatter（高级场景才按需扩展 `lifecycle/`）。 |
+| **大批量能力按需选择** | 安装或更新包含大量 Agents/Commands/Skills 的 Infra 时全盘灌入，缺少筛选体验。 | **交互式能力选择**：自动读取 frontmatter 描述、关联绑定配套 `prompts/`、结合项目技术栈给出推荐，在初次安装与后续升级新增能力时均支持交互勾选。 |
+| **升级信息感知** | 升级仅看原始 Diff，容易遗漏破坏性变更、迁移指引与新增能力说明。 | **完整 Release 信息摄取**：无论单版本还是跨多版本升级，均按时间顺序完整阅读全部 GitHub Release Notes 与 Changelog，提炼变更摘要、迁移步骤与新增能力。 |
+| **多宿主适配与归位** | 主流 AI 编程工具配置目录与 frontmatter 规范各异；Provider 容易把 Base 混入导出目录。 | **宿主自适应与清晰归位**：自动识别宿主（有歧义时主动询问）；`base` 始终安装至本地宿主目录（Provider 仓库亦然），保持导出资产纯净。 |
+| **多源冲突** | 覆盖写入破坏本地规则，或产生多层嵌套目录。 | **平铺布局与语义融合**：同名规则由 Agent 语义合成，本地业务意图绝对优先，零机器注释污染。 |
+| **注销清理** | 废弃规范时难以区分上游段落与本地修改，易误删或残留配套模板。 | **语义减法**：基于 `vibe.lock` Commit 锚点精准清理未修改资产及关联 `prompts/`，保留本地定制。 |
+| **配置安全** | 引入未知规则或安装引导存在凭据窃取与静默执行隐患。 | **供应链安全前置审查**：同时审查接入资产、升级 Diff 与 Provider `lifecycle` 提示词，拦截凭据访问、破坏性命令、静默外连与提示词注入。 |
 
 ---
 
 ## 工作原理
 
-vibe-infra 规范无需安装外置二进制 CLI 工具，工程内的本地 AI Agent **自身即为包管理器执行器**：
+vibe-infra 无需安装外置 CLI 二进制工具，工程内的本地 AI Agent **自身即为包管理器执行引擎**：
 
 ```mermaid
 flowchart TD
     subgraph Upstream ["上游 Infra 仓库 (Git Tags)"]
-        BaseInfra["vibe-infra (Base)"]
-        TeamInfra["团队规范 (team-infra)"]
+        BaseInfra["seho-dev/vibe-infra (Base)<br/>通用 lifecycle/ 与 commands/"]
+        ProviderInfra["任意 Provider Infra (如 my-vibe-infra)<br/>领域资产 + Tagged README（可选 lifecycle/）"]
     end
 
     subgraph AgentEngine ["本地 AI Agent (执行中枢)"]
-        Context["1. 认知注入: 读取 Base 与目标 Tag 的 README.md"]
-        Verify["2. 清单校验与跨版本 Release Notes 时序梳理"]
-        Audit["3. 供应链安全前置审查 (防越权与敏感外发)"]
-        HarnessDetect["4. 宿主环境识别 (无法确认时主动向用户询问)"]
-        SemanticMerge["5. 扁平化语义融合 (本地业务意图绝对优先)"]
-        LockGen["6. 生成/更新极简语义锁 (vibe.lock)"]
+        BaseFirst["1. 自动确保 Base 就绪与宿主识别"]
+        Ground["2. 摄取 Tagged README、Lifecycle 提示词与完整 Release Notes"]
+        Audit["3. 供应链安全前置审查"]
+        Select["4. 交互式能力选择 (带描述 + 技术栈推荐)"]
+        Merge["5. 扁平语义融合与配套 Prompts 自动联动"]
+        Lock["6. 更新清单 (vibe.json) 与语义锁 (vibe.lock)"]
     end
 
-    subgraph LocalProject ["消费端工程 (role: consumer) / 提供者仓库 (role: provider)"]
-        VibeJson["vibe.json (清单声明 role 与 tracking intent)"]
-        VibeLock["vibe.lock (锁定 Tag 与 Commit 锚点)"]
-        TargetDir["宿主原生目录 / 外层平铺资产"]
+    subgraph Workspace ["消费端工程 / 提供者仓库"]
+        Manifest["vibe.json (role、追踪意图、includes/excludes)"]
+        Lockfile["vibe.lock (锁定精确 Tag 与 Commit SHA)"]
+        TargetDir["本地宿主原生目录 / 根目录导出资产"]
     end
 
-    BaseInfra -->|"Tag / README"| Context
-    TeamInfra -->|"Tag / README"| Context
-    Context --> Verify
-    Verify --> Audit
-    Audit --> HarnessDetect
-    HarnessDetect --> SemanticMerge
-    SemanticMerge --> LockGen
-    LockGen -->|"更新锁定"| VibeLock
-    LockGen -->|"声明依赖"| VibeJson
-    SemanticMerge -->|"落盘写入"| TargetDir
+    BaseInfra -->|"通用协议"| BaseFirst
+    ProviderInfra -->|"Tag / README / 资产"| Ground
+    BaseFirst --> Ground
+    Ground --> Audit
+    Audit --> Select
+    Select --> Merge
+    Merge --> Lock
+    Lock --> Manifest
+    Lock --> Lockfile
+    Merge --> TargetDir
 ```
 
 ---
 
 ## 快速开始
 
-### 1. 业务消费工程初始化（Consumer Onboarding）
+所有详尽的 AI 执行协议均已独立沉淀在 `lifecycle/` 提示词文件中，无需在 README 中复制冗长的多步骤模板。只需向 AI 编程工具（Claude Code、OpenCode、Cursor、Antigravity、Codex 等）发送一行自然指引：
 
-在普通业务工程中引入并消费上游 AI Infra 规范时，向 Claude Code 等主流 AI 编程工具发送以下提示词：
+### 1. 消费端工程：初始化 Base 或直接安装任意 Infra
 
-```markdown
-请阅读并按照 https://github.com/seho-dev/vibe-infra 的规范，将 vibe-infra 作为 Base Infra 初始化到当前消费端工程中：
+- **仅初始化 Base Infra**：
 
-1. 确认 https://github.com/seho-dev/vibe-infra 根目录存在合法的 vibe.json 清单文件。
-2. 解析 https://github.com/seho-dev/vibe-infra 的最新发布 Git Tag（若无固定 Tag 则默认解析最新发布的 stable tag）。
-3. 读取并理解 Base Infra 对应 Tag 的 README.md，明确 vibe-infra 的定位、规范与运行机制（注意：README 仅作为背景认知输入，严禁复制到工程中）。
-4. 识别当前工程的 AI 编程工具环境（如 Claude Code 等）；若无法准确判断，主动向我提问确认。
-5. 读取 vibe-infra 的 includes 匹配表达式，将其核心 AI infra 配置（commands/、prompts/ 等）适配并放置到宿主环境对应的原生配置目录下。
-6. 对引入的配置进行供应链安全审查，排查敏感外连与恶意命令。
-7. 在工程根目录下创建 vibe.json，显式声明 role 为 "consumer"，并将 Base Infra 声明为基础依赖（默认声明 version: "latest" 表达持续追踪最新版本的意图，由 vibe.lock 记录实际锁定的稳定 Tag 与 commit SHA），确保默认携带 $schema 字段：
-   {
-     "$schema": "https://raw.githubusercontent.com/seho-dev/vibe-infra/main/schema.json",
-     "role": "consumer",
-     "infrastructures": {
-       "base": {
-         "url": "https://github.com/seho-dev/vibe-infra",
-         "version": "latest"
-       }
-     }
-   }
-8. 在工程根目录生成初始的 vibe.lock 文件，记录解析到的稳定 Git Tag（如 version: "v1.0.0"）、resolvedCommit 与当前时间戳，并关联 lockfile.schema.json。
-9. 过程中若遇到任何路径判定、命名冲突或拿不准的问题，严格依据 prompts/shared-concepts.md 主动向我提问确认。
-10. 完成后输出初始化报告，列出已安装的 AI infra 配置、放置路径、安全审计结论与后续步骤。
-```
+  ```markdown
+  请严格按照 https://github.com/seho-dev/vibe-infra/blob/main/lifecycle/install.md 在当前工程初始化 vibe-infra。
+  ```
 
-### 2. Infra 提供者仓库初始化（Provider Onboarding）
+- **直接安装任意第三方 Vibe Infra（即使当前工程从未接入过 vibe-infra）**：
 
-如果正在制作、维护或分发一个面向团队的 Infra 规范仓库（基于 `base` 扩展并将资产直接平铺在根目录），向 AI 发送以下提示词：
+  ```markdown
+  请严格按照 https://github.com/seho-dev/vibe-infra/blob/main/lifecycle/install.md 将 <目标-infra-仓库地址> 安装到当前工程。
+  ```
+
+  > 安装任意第三方 Infra 时，协议会自动优先补齐 `base`、执行供应链安全审查、读取目标 Tag 的 `README.md` 与资产 frontmatter 展示带描述与技术栈推荐的能力清单、平铺融合选中资产及配套 `prompts/`，并在报告中只读探测 README 推荐的配套工具及附上对应 Tag 的 `README.md` 链接。
+
+### 2. 提供者仓库：初始化并制作你自己的 Infra
+
+将一个仓库初始化为合规的 Vibe Infra 提供者仓库（`role: "provider"`）：
 
 ```markdown
-请阅读并按照 https://github.com/seho-dev/vibe-infra 的规范，将当前仓库初始化为一个合规的 Vibe Infra 提供者仓库（Provider Repo），并引入 Base Infra 进行平铺预融合：
-
-1. 确认 https://github.com/seho-dev/vibe-infra 根目录存在合法的 vibe.json 清单文件。
-2. 解析 https://github.com/seho-dev/vibe-infra 的最新发布 Git Tag（默认解析最新 stable tag）。
-3. 读取 Base Infra 对应 Tag 的 README.md 建立规范认知（严禁复制到工程中）。
-4. 识别宿主 AI 编程工具环境；若无法准确判断，主动向我提问确认。
-5. 在当前仓库根目录创建 vibe.json，显式声明 role 为 "provider"，定义当前仓库 name 与 includes 导出表达式，并将 Base Infra 声明为上游依赖（默认声明 version: "latest"）：
-   {
-     "$schema": "https://raw.githubusercontent.com/seho-dev/vibe-infra/main/schema.json",
-     "role": "provider",
-     "name": "<your-infra-name>",
-     "description": "<your-infra-description>",
-     "includes": [
-       "AGENTS.md",
-       "skills/**/*.md",
-       "commands/**/*.md",
-       "prompts/**/*.md"
-     ],
-     "excludes": [
-       "README*.md",
-       "LICENSE"
-     ],
-     "infrastructures": {
-       "base": {
-         "url": "https://github.com/seho-dev/vibe-infra",
-         "version": "latest"
-       }
-     }
-   }
-6. 执行提供者模式平铺同步：将 Base 提供的核心资产（commands/、prompts/ 等）直接平铺融合在当前仓库根目录外层，供后续打包发布，严禁生成多层嵌套目录。
-7. 在根目录生成初始的 vibe.lock 记录 Base 解析的 concrete Tag 与 commit SHA。
-8. 询问用户是否添加 GitHub Release CI 工作流（Workflow）以辅助自动化发布版本：
-   - 向用户清晰说明发布版本规则与运行机制：
-     * **触发方式**：向 `main` 分支推送且提交信息以 `release` 或 `Release` 开头（如 `release: v1.0.0`），或通过 GitHub Actions 的 `workflow_dispatch` 手动触发（支持设置 `dry_run: true` 仅预览版本与 Release Notes 而不真正发布）。
-     * **版本计算规则**（基于 semantic-release 语义化提交）：
-       - 破坏性变更（提交含 `BREAKING CHANGE` 或 breaking 说明）：自动发布 **Major** 版本（例如 `v1.0.0` -> `v2.0.0`）；
-       - 功能新增（提交以 `feat` 开头）：自动发布 **Minor** 版本（例如 `v1.0.0` -> `v1.1.0`）；
-       - 问题修复（提交以 `fix` 开头）或其他常规提交：自动发布 **Patch** 版本（例如 `v1.0.0` -> `v1.0.1`）。
-     * **发布产物**：自动计算新版本号、生成 Git Tag、生成 Release Notes 并发布 GitHub Release。
-   - 若用户同意，将 vibe-infra 当前仓库下的 `.github/workflows/release.yml`（以及配套的 `.releaserc.json`）复制到当前仓库对应的 `.github/workflows/release.yml`（及根目录 `.releaserc.json`）。
-9. 完成后输出初始化报告，列出根目录导出的平铺配置、CI 工作流配置情况及后续发布建议。
+请严格按照 https://github.com/seho-dev/vibe-infra/blob/main/lifecycle/init-provider.md 将当前仓库初始化为 vibe-infra 提供者仓库。
 ```
+
+> `base` 工具链会干净地安装在你的本地宿主目录中，仓库根目录的 `skills/`、`commands/`、`agents/`、`prompts/` 仅存放你对外分发的资产，并可按需一键接入自动化 GitHub Release CI（`.github/workflows/release.yml` 与 `.releaserc.json`）。
 
 ### 3. 日常指令速查
 
@@ -147,32 +99,31 @@ flowchart TD
 
 | 指令 | 核心动作 | 典型场景 |
 | :--- | :--- | :--- |
-| **`/vibe-add [url]@[tag]`** | 读取目标与 Base Tag README ➔ 审计 ➔ 语义融合 ➔ 记录 Lock | 引入新的 Infra 依赖（默认写入 `latest` 意图并在 Lock 锁定稳定 Tag，亦支持显式 `@<tag>` 锁定）。 |
-| **`/vibe-sync`** | 读取 Base Tag README ➔ 遍历跨版本 Release ➔ 累积 Diff 合并 | 同步上游更新；对齐 `latest` 最新 Tag 或显式锁定版本，消费端更新至宿主目录，提供者直接平铺更新至外层。 |
-| **`/vibe-remove [name]`** | 读取 Base Tag README ➔ 锚定 Commit 基线 ➔ 语义减法剥离 | 注销指定依赖，安全清理关联配置并保留本地扩展。 |
+| **`/vibe-add [url]@[tag]`** | 确保 Base ➔ 认知与审计 ➔ 交互选择能力 ➔ 扁平融合 ➔ 记录 Lock | 引入新 Infra（默认声明 `latest` 意图，亦支持 `@<tag>` 锁定），或对已安装 Infra 重新调整启用的能力项。 |
+| **`/vibe-sync [name]`** | 优先同步 Base ➔ 完整阅读 Release Notes ➔ 审计 ➔ 勾选新增能力 ➔ 语义合并 | 升级全部（或指定）依赖；完整阅读单/跨版本 Release 信息，并在上游新增能力时交由用户选择。 |
+| **`/vibe-remove [name]`** | 安全校验 ➔ 锚定 Commit 基线 ➔ 语义减法（含配套 Prompts） | 安全注销指定依赖，精准清理未修改资产并保留本地定制。 |
 
 ---
 
-## 核心公理与详细规范
+## 核心规范与生命周期协议
 
-本规范的所有公理定义、双模归位算法、跨版本时序遍历、配置文件 Schema 及发布指南均在 **[prompts/shared-concepts.md](prompts/shared-concepts.md)** 中标准化定义：
-
-- **清单强制准入与角色定义**：`vibe.json` 与 `role` 声明（`consumer` / `provider`）。
-- **清单意图与版本锁定分离**：`vibe.json` 依赖项默认声明 `"version": "latest"` 表达持续追踪最新发布的意图；而 `vibe.lock` 记录不可篡改的基线快照（精确的 Git Tag 与 Commit SHA）。
-- **Tagged README 认知注入**：操作前必须读取对应 Tag 的 `README.md`，仅载入上下文，严禁落盘。
-- **宿主识别与双模归位**：宿主环境自动识别（有歧义时主动向用户提问）；消费端归位至宿主原生目录，提供者直接平铺修改外层资产。
-- **发布端预融合 (Pre-Fusion)**：上游依赖发布前预融合，消费端只维持单层锁，根治菱形依赖冲突。
-- **跨版本时序发布日志摄取**：升级时时序串联全部中间 Tag 的 Release Notes 与 Changelog。
-- **语义减法与本地意图优先**：基于 commit 锚点反向语义剥离，本地工程业务代码与构建命令永远不可覆盖。
-- **供应链安全前置审查**：强制静态拦截敏感凭据访问、破坏性命令与未经声明的外连。
+- **[prompts/shared-concepts.md](prompts/shared-concepts.md)**：全部核心公理与协议的单一事实源：
+  - **清单准入与角色分离**：`vibe.json`（`consumer` / `provider`）、`latest` 意图与 `vibe.lock` 快照分离，以及可选 `lifecycle` 声明。
+  - **Base 优先与 README 主动透出**：通用协议归 `vibe-infra` 维护；AI 自动从目标 Tagged `README.md` 与 frontmatter 推导技术栈建议、只读探测推荐配套工具并在报告中附带 README 链接（高级编排才按需扩展 `lifecycle/`）。
+  - **能力发现与交互选择**：按能力单元分组（`skills/`、`commands/`、`agents/`）、提取 frontmatter 描述、自动绑定配套 `prompts/`、基于项目技术栈推荐，并通过 `includes`/`excludes` 持久化选择。
+  - **完整 Release 信息摄取**：无论单版本还是跨多版本升级，完整时序阅读全部 Release Notes 与 Changelog，精准识别破坏性变更、迁移步骤、重命名、废弃项与新增能力。
+  - **宿主识别与纯净归位**：`base` 始终归位本地宿主目录；平铺自然 Markdown、零机器标记、本地业务意图绝对优先。
+  - **供应链安全审计与语义减法**：接入资产、升级 Diff 与 `lifecycle` 提示词均强制前置审计；基于基线 Commit 安全卸载。
+- **[lifecycle/install.md](lifecycle/install.md)**：通用消费端初始化与直接安装任意第三方 Infra 的执行协议。
+- **[lifecycle/init-provider.md](lifecycle/init-provider.md)**：Provider 仓库初始化、资产描述规范与自动化发版 CI 配置协议。
 
 ---
 
 ## 推荐的 Vibe Infra
 
-以下是基于 vibe-infra 规范构建的推荐基础设施仓库：
+基于 vibe-infra 规范构建的参考基础设施仓库：
 
-- [seho-dev/my-vibe-infra](https://github.com/seho-dev/my-vibe-infra)
+- [seho-dev/my-vibe-infra](https://github.com/seho-dev/my-vibe-infra) — 零样板示范 Provider 仓库，提供 `best-practices`、`pragmatic-interaction-design`、`refactor`、`/code-review`、`/change-report`、`doc`/`test` 专属 Agent，完全依托 `README.md` 与 frontmatter 驱动能力选择与 `codegraph` 工具推荐。
 
 ---
 
@@ -185,15 +136,18 @@ vibe-infra/
 │       └── release.yml          # GitHub Release 自动发布工作流
 ├── .releaserc.json              # 语义化发布规则配置
 ├── commands/
-│   ├── vibe-sync.md             # /vibe-sync 管道定义
-│   ├── vibe-add.md              # /vibe-add 管道定义
-│   └── vibe-remove.md           # /vibe-remove 管道定义
+│   ├── vibe-add.md              # /vibe-add 管道定义（分发至宿主目录）
+│   ├── vibe-sync.md             # /vibe-sync 管道定义（分发至宿主目录）
+│   └── vibe-remove.md           # /vibe-remove 管道定义（分发至宿主目录）
+├── lifecycle/
+│   ├── install.md               # 通用消费端初始化与第三方 Infra 直装提示词
+│   └── init-provider.md         # Provider 仓库初始化提示词
 ├── prompts/
-│   └── shared-concepts.md       # 规范核心公理、Schema 规范与发布指南 (Single Source of Truth)
-├── schema.json                  # vibe.json 校验 Schema (定义 role: consumer/provider)
+│   └── shared-concepts.md       # 规范核心公理与详细协议（分发至宿主目录）
+├── schema.json                  # vibe.json 校验 Schema
 ├── lockfile.schema.json         # vibe.lock 校验 Schema
-├── vibe.json                    # 本仓库自身声明清单 (role: provider)
-├── LICENSE                      # 开源协议
+├── vibe.json                    # Base Infra 声明清单 (role: provider)
+├── LICENSE                      # MIT 开源协议
 ├── README.md                    # 英文文档
 └── README.zh-CN.md              # 中文文档（本文档）
 ```
